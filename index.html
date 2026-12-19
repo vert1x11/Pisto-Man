@@ -512,6 +512,7 @@ function repCard(u, vv, chips){
     <span class="sub">${hoy}</span>
     ${ultimoDineroHtml(u)}
     <div class="vc-btns"><button class="btn small ghost" data-a="entrega" data-id="${esc(u.id)}">${viaje?'Anotar pago o dinero':'Anotar dinero que te dio'}</button><button class="btn small ghost" data-a="verdinero" data-id="${esc(u.id)}">${viaje?'Ver pagos y dinero':'Ver lo que te ha dado'}</button></div>
+    <button class="linkbtn" data-a="vergan">Ver cuánto lleva ganado este mes</button>
     <div class="lbl">Trae ahorita</div>
     <div class="chips">${chips}</div>
   </article>`;
@@ -1290,6 +1291,7 @@ function vGan(){
       ${t.viaje?`<div class="irow"><div class="grow"><span class="pn">Viajes de repartidores</span><span class="sub">Lo que les pagas por llevar los pedidos. Ya se restó de tu ganancia.</span></div><div class="right"><span class="bign badc">−${fmt$(t.viaje)}</span><span class="sub">pagaste</span></div></div>`:''}
     </div>
   </section>
+  ${repsGanHtml(S.gDocs, frase, S.gPer==='anio'||S.gPer==='anioant')}
   <section class="block"><div class="head-row"><span class="lbl">Gastos</span><button class="btn small" data-a="gasto">Anotar gasto</button></div>
     ${gastos.length ? `${gastosResumen}<div class="lbl">Cada gasto</div><div class="list">${gastos.sort(porFecha).map(g=>gastoFila(g,true)).join('')}</div>` : `<div class="empty"><span>No hay gastos anotados ${esc(frase)}. Aquí van los envíos del proveedor, la gasolina y otros pagos aparte de la mercancía.</span></div>`}
   </section>
@@ -1302,6 +1304,43 @@ function vGan(){
     </div>
   </section>
   ${comprasHtml}`;
+}
+
+/* lo que ganó cada repartidor en el periodo: comisiones o viajes, envíos, ventas, botellas, y lo que te dejó a ti */
+function repsGanHtml(docs, frase, porMes){
+  const R={}, pz=v=>Object.values(v.piezas||{}).reduce((a,n)=>a+(Number(n)||0),0);
+  docs.forEach(doc=>{ lista(doc.ventas).forEach(v=>{
+    if(v.debe==null || !v.vend || (S.ubic[v.vend] && S.ubic[v.vend].tipo!=='rep')) return;
+    const r=R[v.vend]||(R[v.vend]={id:v.vend, n:0, bot:0, gana:0, com:0, env:0, vj:0, propio:0, propioBot:0, vendio:0, ganTuya:0, meses:{}, nombre:v.vendNombre});
+    if(v.paraSi){ r.propio+=Number(v.total)||0; r.propioBot+=pz(v); return; }
+    const g=ganaDe(v), e=Number(v.envio)||0;
+    r.n++; r.bot+=pz(v); r.gana+=g; r.vendio+=Number(v.total)||0; r.ganTuya+=ganDe(v);
+    if(esViaje(v)){ r.vj+=Number(v.viaje)||0; r.env+=e; } else { const es=v.envioSuyo?e:0; r.env+=es; r.com+=g-es; }
+    const m=String(doc.dia||v.dia||'').slice(0,7), mm=r.meses[m]||(r.meses[m]={n:0,gana:0}); mm.n++; mm.gana+=g;
+  }); });
+  const orden=id=>Number(S.ubic[id]&&S.ubic[id].orden)||99;
+  const rs=Object.values(R).sort((a,b)=>orden(a.id)-orden(b.id));
+  const cap1=x=>String(x).charAt(0).toUpperCase()+String(x).slice(1);
+  const cards = rs.length ? rs.map(r=>{
+    const u=S.ubic[r.id], nm=esc((u&&u.nombre)||r.nombre||'Repartidor'), viaje=pagaViaje(u)||r.vj>0;
+    const ms=Object.keys(r.meses).sort().reverse();
+    return `<article class="card vcard">
+      <div class="vc-head"><div><h3 class="h3">${nm}</h3><span class="sub">${viaje?'Le pagas por viaje':'Gana comisión por botella'}</span></div>
+        <div class="vc-money"><span class="lbl">Ganó</span><span class="money">${fmt$(r.gana)}</span></div></div>
+      <div>
+        ${viaje?`<div class="kv"><span>Viajes</span><b>${fmt$(r.vj)}</b></div>`:`<div class="kv"><span>Comisiones</span><b>${fmt$(r.com)}</b></div>`}
+        ${r.env?`<div class="kv"><span>Envíos que se quedó</span><b>${fmt$(r.env)}</b></div>`:''}
+        <div class="kv"><span>Ventas</span><b>${r.n} · ${r.bot} ${plural(r.bot,'botella','botellas')}</b></div>
+        <div class="kv"><span>Vendió (lo que pagaron los clientes)</span><b>${fmt$(r.vendio)}</b></div>
+        <div class="kv"><span>A ti te dejó de ganancia</span><b>${fmt$(r.ganTuya)}</b></div>
+        ${r.propioBot?`<div class="kv"><span>Botellas para él</span><b>${r.propioBot} · ${fmt$(r.propio)}</b></div>`:''}
+      </div>
+      ${porMes && ms.length>1 ? `<div class="lbl">Mes por mes</div><div>${ms.map(m=>`<div class="kv"><span>${esc(cap1(mesLargo(m)))} <span class="sub">· ${r.meses[m].n} ${plural(r.meses[m].n,'venta','ventas')}</span></span><b>${fmt$(r.meses[m].gana)}</b></div>`).join('')}</div>` : ''}
+    </article>`;
+  }).join('') : `<div class="empty"><span>Tus repartidores no tienen ventas ${esc(frase)}.</span></div>`;
+  return `<section class="block" id="g-reps"><div class="lbl">Lo que ganaron tus repartidores</div>
+    ${rs.length>1?`<span class="sub">Entre todos ganaron <b>${fmt$(rs.reduce((a,r)=>a+r.gana,0))}</b> ${esc(frase)}.</span>`:''}
+    ${cards}</section>`;
 }
 
 /* --- Catálogo --- */
@@ -1672,6 +1711,7 @@ const A = {
   borrarv: d => { S.confirmar='v:'+d.id; render(); },
   editv: d => editarVenta(d.id),
   verdinero: d => abrirSheet({tipo:'dinero', rep:d.id}),
+  vergan: () => { S.gPer='mes'; irTab('gan'); let n=0; const ir=()=>{ const el=document.getElementById('g-reps'); if(el){ el.scrollIntoView({block:'start'}); window.scrollBy(0,-80); } else if(++n<20) setTimeout(ir,150); }; setTimeout(ir,150); },
   irdia: d => { cerrarSheet(); if(!/^\d{4}-\d{2}-\d{2}$/.test(d.d||'')) return; S.histVend='todos'; S.histDia=d.d; subDia('hist'); irTab('hist'); },
   canceled: () => salirEdicion(true),
   guardarn: async () => { const s=S.sheet, v=S.diaHist&&S.diaHist.ventas&&S.diaHist.ventas[s.id]; if(!v) return; const ok=await guardarNota(s.id, s.dia, v, document.getElementById('n-nota').value.trim()); if(ok) cerrarSheet(); },
