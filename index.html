@@ -221,6 +221,9 @@ table.inv{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;
 .vrow-top .money{margin-left:auto;font-size:21px}
 .vlines{font-size:14px}
 .vacc{display:flex;gap:18px;flex-wrap:wrap}
+.vc-btns{display:flex;gap:8px;flex-wrap:wrap}
+.vbtn{appearance:none;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer}
+.vbtn:last-child{border-bottom:0}
 .aviso.editando{background:var(--surface-2);color:var(--ink);display:flex;flex-direction:column;gap:8px;align-items:flex-start;border:1.5px solid var(--line)}
 .confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13.5px;font-weight:600;color:var(--bad)}
 .linkbtn{appearance:none;border:0;background:none;color:var(--muted);font-size:13px;font-weight:650;cursor:pointer;padding:4px 0;text-decoration:underline;text-underline-offset:3px;justify-self:start}
@@ -343,7 +346,7 @@ const plural = (n,a,b) => n===1?a:b;
 const S = {
   db:null, estado:'cargando', soloLectura:false, ocupado:false,
   user:null, users:{}, cat:{}, absorbiendo:{}, pendRep:[], loginErr:'', registrar:false, imp:null, online:navigator.onLine,
-  prods:{}, promos:{}, ubic:{}, cargado:{prods:false,promos:false,ubic:false,cat:false},
+  prods:{}, promos:{}, ubic:{}, ents:{}, cargado:{prods:false,promos:false,ubic:false,cat:false},
   hoy:hoyStr(), diaHoy:null, histDia:hoyStr(), diaHist:null,
   tab:'hoy', invLoc:'todo', histVend:'todos', confirmar:null, mes:null, gPer:'mes', gDocs:null, gKey:null,
   venta:{vend:'bodega', modo:'menudeo', dia:hoyStr(), lineas:[], nota:'', envio:0, viaje:0, cobro:'rep', aMi:0, desde:'rep'},
@@ -507,10 +510,32 @@ function repCard(u, vv, chips){
     <div class="vc-head"><div><h3 class="h3">${nm}</h3><span class="sub">${viaje?'Repartidor · le pagas por viaje':'Repartidor'}</span>${tieneAcuerdo(u)||viaje?'':' <span class="pill warn">Faltan sus montos</span>'}</div>
     <div class="vc-money">${big}</div></div>
     <span class="sub">${hoy}</span>
-    <button class="btn small ghost" data-a="entrega" data-id="${esc(u.id)}">${viaje?'Anotar pago o dinero':'Anotar dinero que te dio'}</button>
+    ${ultimoDineroHtml(u)}
+    <div class="vc-btns"><button class="btn small ghost" data-a="entrega" data-id="${esc(u.id)}">${viaje?'Anotar pago o dinero':'Anotar dinero que te dio'}</button><button class="btn small ghost" data-a="verdinero" data-id="${esc(u.id)}">${viaje?'Ver pagos y dinero':'Ver lo que te ha dado'}</button></div>
     <div class="lbl">Trae ahorita</div>
     <div class="chips">${chips}</div>
   </article>`;
+}
+/* dinero con cada repartidor: lo que te dio (y, con Yahir, lo que le pagaste), sacado de la copia repEntregas */
+const entregasDe = rep => Object.values(S.ents||{}).filter(e=>e && e.rep===rep).sort((a,b)=>String(b.hora).localeCompare(String(a.hora)));
+function ultimoDineroHtml(u){
+  const es=entregasDe(u.id), dio=es.find(e=>e.tipo!=='pago'), pago=es.find(e=>e.tipo==='pago');
+  const p=[]; if(dio) p.push(`Última vez que te dio: <b>${fmt$(dio.monto)}</b> el ${esc(diaCorto(dio.dia))}`);
+  if(pago) p.push(`Última vez que le pagaste: <b>${fmt$(pago.monto)}</b> el ${esc(diaCorto(pago.dia))}`);
+  return `<span class="sub">${p.length?p.join('<br>'):'Todavía no anotas dinero que te haya dado.'}</span>`;
+}
+function sheetDinero(s){
+  const u=S.ubic[s.rep], nm=esc(u?u.nombre:''), saldo=Number(u&&u.saldo)||0, es=entregasDe(s.rep);
+  const meses={}; es.forEach(e=>{ const m=String(e.dia||'').slice(0,7); (meses[m]=meses[m]||[]).push(e); });
+  const lista = es.length ? Object.keys(meses).sort().reverse().map(m=>{
+    const xs=meses[m], dio=xs.filter(e=>e.tipo!=='pago').reduce((a,e)=>a+(Number(e.monto)||0),0), pag=xs.filter(e=>e.tipo==='pago').reduce((a,e)=>a+(Number(e.monto)||0),0);
+    return `<div class="block"><div class="head-row"><span class="lbl" style="text-transform:capitalize">${esc(mesLargo(m))}</span><span class="sub">${dio?'Te dio <b>'+fmt$(dio)+'</b>':''}${dio&&pag?' · ':''}${pag?'Le pagaste <b>'+fmt$(pag)+'</b>':''}</span></div>
+      <div class="list">${xs.map(e=>{ const pg=e.tipo==='pago'; return `<button class="vrow vbtn" data-a="irdia" data-d="${esc(e.dia)}"><div class="vrow-top"><span class="pn" style="text-transform:capitalize">${esc(diaCorto(e.dia))}</span><span class="pill ${pg?'propio':'ok'}">${pg?'Le pagaste':'Te dio'}</span><span class="money">${fmt$(e.monto)}</span></div>${e.nota?`<span class="sub">${esc(e.nota)}</span>`:''}</button>`; }).join('')}</div></div>`;
+  }).join('') : `<div class="empty"><span>Todavía no anotas dinero de ${nm}. Cuando te dé, usa «Anotar dinero que te dio» en Hoy.</span></div>`;
+  return `${cabeza('Dinero de '+nm, saldo>=0?'Ahorita te debe '+fmt$(saldo)+'.':'Ahorita le debes '+fmt$(-saldo)+'.')}
+    <span class="sub">Toca una fecha para ver ese día en el Historial (ahí puedes deshacerla si te equivocaste).</span>
+    ${lista}
+    <div class="sheet-actions"><button class="btn ghost" data-a="cerrar">Cerrar</button><button class="btn" data-a="entrega" data-id="${esc(s.rep)}">Anotar dinero</button></div>`;
 }
 function sumaAjeno(ventas){ const det={}; ventas.forEach(v=>{ const d=v.ajenoDetalle||{}; for(const q in d) det[q]=(det[q]||0)+(Number(d[q])||0); }); return det; }
 function ajenoTxt(det){ return Object.entries(det||{}).filter(e=>e[1]>0).map(e=>fmt$(e[1])+' para '+esc(e[0])).join(' · '); }
@@ -1108,8 +1133,8 @@ function vHist(){
     ${filtro}
   </section>
   <section class="block"><div class="head-row"><span class="lbl">Vendido</span><span class="money" style="font-size:30px">${fmt$(total)}</span></div>${resumen}</section>
-  <section class="block"><div class="lbl">Ventas (${ventas.length})</div>${ventasHtml}</section>
   ${entHtml}
+  <section class="block"><div class="lbl">Ventas (${ventas.length})</div>${ventasHtml}</section>
   ${gasHtml}
   ${movsHtml}
   ${mes}`;
@@ -1369,6 +1394,7 @@ function renderSheet(){
   else if(s.tipo==='entrega') sheetEl.innerHTML=sheetEntrega(s);
   else if(s.tipo==='gasto') sheetEl.innerHTML=sheetGasto();
   else if(s.tipo==='nota') sheetEl.innerHTML=sheetNota(s);
+  else if(s.tipo==='dinero') sheetEl.innerHTML=sheetDinero(s);
 }
 function comisionEditor(u){
   const ac=tieneAcuerdo(u), com=(u&&u.comision)||{}, nm=u?esc(u.nombre):'El repartidor';
@@ -1645,6 +1671,8 @@ const A = {
   hvend: d => { S.histVend=d.id; render(); },
   borrarv: d => { S.confirmar='v:'+d.id; render(); },
   editv: d => editarVenta(d.id),
+  verdinero: d => abrirSheet({tipo:'dinero', rep:d.id}),
+  irdia: d => { cerrarSheet(); if(!/^\d{4}-\d{2}-\d{2}$/.test(d.d||'')) return; S.histVend='todos'; S.histDia=d.d; subDia('hist'); irTab('hist'); },
   canceled: () => salirEdicion(true),
   guardarn: async () => { const s=S.sheet, v=S.diaHist&&S.diaHist.ventas&&S.diaHist.ventas[s.id]; if(!v) return; const ok=await guardarNota(s.id, s.dia, v, document.getElementById('n-nota').value.trim()); if(ok) cerrarSheet(); },
   borrarm: d => { S.confirmar='m:'+d.id; render(); },
@@ -1733,7 +1761,7 @@ async function entrarCon(u){
     S.estado=(r && r.exists && r.data().rol==='rep') ? 'es-rep' : 'sin-acceso'; render(); return;
   }
   S.db=PM.db;
-  subColeccion('productos','prods'); subColeccion('promos','promos'); subColeccion('ubicaciones','ubic'); subColeccion('catalogoRep','cat');
+  subColeccion('productos','prods'); subColeccion('promos','promos'); subColeccion('ubicaciones','ubic'); subColeccion('catalogoRep','cat'); subColeccion('repEntregas','ents');
   unsubs.push(S.db.collection('users').onSnapshot(sn=>{ const o={}; sn.docs.forEach(d=>{ o[d.id]=Object.assign({id:d.id}, d.data()); }); S.users=o; if(S.sheet && S.sheet.tipo==='ubic') renderSheet(); }, e=>console.warn('users', e)));
   subRepVentas();
   subDia('hoy'); subDia('hist');
