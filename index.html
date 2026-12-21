@@ -412,8 +412,9 @@ function calcRep(rep, lineas){
   let debe=0;
   const det=lineas.map(l=>{
     const n=Math.round(Number(l.cant)||0); let lista=0, com=0;
-    if(l.t==='p'){ lista=Number(S.prods[l.id]&&S.prods[l.id].precio)||0; com=comDe(rep,l.id); }
-    else if(l.t==='k'){ const k=S.promos[l.id]||{}; lista=Number(k.precio)||0; for(const pid in (k.items||{})) com+=Math.round(Number(k.items[pid])||0)*comDe(rep,pid); }
+    /* el repartidor gana siempre su comisión; si se cobró otro precio, la diferencia es del dueño */
+    if(l.t==='p'){ lista=Number(l.precio)||0; com=comDe(rep,l.id); }
+    else if(l.t==='k'){ const k=S.promos[l.id]||{}; lista=Number(l.precio)||0; for(const pid in (k.items||{})) com+=Math.round(Number(k.items[pid])||0)*comDe(rep,pid); }
     else { lista=Number(l.precio)||0; }
     debe+=n*Math.max(0, lista-com);
     return {lista, com};
@@ -1010,6 +1011,7 @@ function soloCambioNota(o, v){
   const b=v.lineas.filter(l=>(Number(l.cant)||0)>0).map(l=>[l.t,l.id,Math.round(Number(l.cant)),Number(l.precio)||0].join('|')).join(';');
   return a===b && o.vend===v.vend && (o.desde||o.vend)===origenVenta(v) && (o.modo||'menudeo')===v.modo && (o.dia||v.editDia)===v.dia && (Number(o.envio)||0)===(Number(v.envio)||0)
     && (o.debe==null || Math.abs(transferDe(o)-(calcVenta(v.vend, v.lineas, v.envio, v.viaje, v.cobro, v.aMi).tr||0))<0.5)
+    && (o.debe==null || Math.abs((Number(o.debe)||0)-(calcVenta(v.vend, v.lineas, v.envio, v.viaje, v.cobro, v.aMi).debe||0))<0.5)
     && (!esViaje(o) || (Number(o.viaje)||0)===(Number(v.viaje)||0));
 }
 async function guardarNota(id, dia, o, nota){
@@ -1440,7 +1442,7 @@ function comisionEditor(u){
   const ps=prodsActivos().filter(p=>!p.soloCaja);
   return `<label class="check"><input type="checkbox" id="u-envio" ${u&&u.envioSuyo?'checked':''}> Se queda lo que cobre de envío</label>
     <div class="lbl">Cuánto gana por cada pieza que vende</div>
-    <span class="sub">${nm} te debe tu precio de menudeo menos lo que gana. Si vende más caro o más barato, la diferencia es de él. En las promos se suma lo de cada botella. Pon 0 en lo que es todo tuyo.</span>
+    <span class="sub">${nm} te debe el precio que cobró menos lo que gana. Si vende más caro o más barato, la diferencia es tuya: él gana siempre lo mismo. En las promos se suma lo de cada botella. Pon 0 en lo que es todo tuyo.</span>
     <div>${ps.map(p=>`<div class="mrow"><div class="grow"><span class="pn">${esc(nombreProd(p.id))}</span><span class="sub">${p.enVenta===false?'Solo en promos':'Menudeo '+fmt$(p.precio)}</span></div><div class="ins"><label>Gana<input id="u-c-${esc(p.id)}" inputmode="decimal" value="${ac?esc(com[p.id]||0):''}" placeholder="0"></label></div></div>`).join('')}</div>`;
 }
 /* botellas para él: precio especial cuando el repartidor toma una botella para sí mismo (sin comisión) */

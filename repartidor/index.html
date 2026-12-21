@@ -257,10 +257,10 @@ const compTxt=k=>Object.entries(k.items||{}).filter(e=>Number(e[1])>0).map(e=>e[
 const comPromo=k=>Object.entries(k.items||{}).reduce((s,e)=>s+Math.round(Number(e[1])||0)*comDe(e[0]),0);
 const nombreLinea=l=>l.t==='k' ? ((promo(l.id)||{}).nombre||'Promo') : l.t==='r' ? nombreProd(l.id)+' de regalo' : nombreProd(l.id);
 
-/* lo que le debe al jefe: precio de lista menos lo que gana él (si cobra otro precio, la diferencia es suya) */
+/* lo que le debe al jefe: el precio que se cobró menos su comisión (él gana siempre su comisión; si el precio cambia, la diferencia es del jefe) */
 function listaCom(l){
-  if(l.t==='p'){ const p=prod(l.id)||{}; return {lista:Number(p.precio)||0, com:comDe(l.id)}; }
-  if(l.t==='k'){ const k=promo(l.id); return k?{lista:Number(k.precio)||0, com:comPromo(k)}:{lista:0,com:0}; }
+  if(l.t==='p') return {lista:Number(l.precio)||0, com:comDe(l.id)};
+  if(l.t==='k'){ const k=promo(l.id); return {lista:Number(l.precio)||0, com:k?comPromo(k):0}; }
   return {lista:Number(l.precio)||0, com:0};
 }
 const debeLinea=l=>{ const lc=listaCom(l); return (Number(l.cant)||0)*Math.max(0, lc.lista-lc.com); };
@@ -496,7 +496,7 @@ function vVender(){
     <button class="btn block" id="t-guardar" data-a="guardar">${falt.length?'Guardar aunque falte':'Guardar venta'}</button>
   </section>` : `<div class="empty"><span>Toca una promo o un producto para agregarlo. Se resta solo de lo que traes.</span></div>`;
   return `${modoHtml()}
-  <section class="block"><h2 class="h2">Registrar venta</h2><span class="sub">Puedes cambiar el precio si al cliente le cobraste otro. Si cobras más, la diferencia es tuya. Si cobras menos, sale de tu ganancia.</span></section>
+  <section class="block"><h2 class="h2">Registrar venta</h2><span class="sub">Puedes cambiar el precio si al cliente le cobraste otro. Tú ganas siempre tu comisión: si el precio cambia, la diferencia es de ${esc(JEFE())}.</span></section>
   ${ticket}
   ${promos?`<section class="block"><div class="lbl">Promos</div><div class="pgrid">${promos}</div></section>`:''}
   <section class="block"><div class="lbl">Productos sueltos</div><div class="pgrid">${prods||'<span class="sub">No hay productos.</span>'}</div></section>`;
