@@ -222,6 +222,10 @@ table.inv{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;
 .vlines{font-size:14px}
 .vacc{display:flex;gap:18px;flex-wrap:wrap}
 .vc-btns{display:flex;gap:8px;flex-wrap:wrap}
+.plegar{appearance:none;display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:6px 14px;background:var(--surface);border:1px solid var(--line);border-radius:14px;color:var(--ink);font:inherit;cursor:pointer;text-align:left}
+.plegar .lbl{flex:1}.plegar .cnt{opacity:.7}
+.plegar .plg-txt{font-size:14px;font-weight:700;color:var(--agave)}
+.plegar .chev{color:var(--agave);transition:transform .18s ease;flex:none}.plegar .chev.up{transform:rotate(180deg)}
 .vbtn{appearance:none;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer}
 .vbtn:last-child{border-bottom:0}
 .aviso.editando{background:var(--surface-2);color:var(--ink);display:flex;flex-direction:column;gap:8px;align-items:flex-start;border:1.5px solid var(--line)}
@@ -353,6 +357,12 @@ const S = {
   sheet:null, pendiente:false
 };
 try{ const t=localStorage.getItem('pm-tab'); if(t && ['hoy','vender','inv','gan','hist','cat'].includes(t)) S.tab=t; }catch(e){}
+/* listas que se pueden ocultar o mostrar con la flechita (empiezan cerradas; se recuerda en este celular) */
+S.abiertas={}; try{ S.abiertas=JSON.parse(localStorage.getItem('pm-abiertas')||'{}')||{}; }catch(e){}
+function plegable(k, titulo, n, cuerpo){
+  const ab=!!S.abiertas[k];
+  return `<button class="plegar" data-a="plegar" data-k="${esc(k)}" aria-expanded="${ab}"><span class="lbl">${titulo} <span class="cnt">(${n})</span></span><span class="plg-txt">${ab?'Ocultar':'Mostrar'}</span><svg class="chev ${ab?'up':''}" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>${ab?cuerpo:''}`;
+}
 
 /* ---------- catálogo ---------- */
 const CAT_ORDEN = {tequila:0, refresco:1, otro:2};
@@ -1270,7 +1280,7 @@ function vGan(){
     <div class="gleg"><span><i class="gm"></i>Menudeo ${pct(gMen)}</span><span><i class="gy"></i>Mayoreo ${pct(gMay)}</span>${t.env>0?`<span><i class="ge"></i>Envíos ${pct(t.env)}</span>`:''}</div>`;
   }
   const fila=(nom,det,ing,cos,g)=>`<div class="irow"><div class="grow"><span class="pn">${nom}</span><span class="sub">${det}</span><span class="sub">Te tocó ${fmt$(ing)}${cos!=null?' · la mercancía te costó '+fmt$(cos):''}</span></div><div class="right"><span class="bign ${g<0?'badc':''}">${fmt$(g)}</span><span class="sub">ganaste</span></div></div>`;
-  const comprasHtml = compras.length ? `<section class="block"><div class="lbl">Mercancía que compraste</div><div class="list">${compras.sort(porFecha).map(m=>`<div class="vrow"><div class="vrow-top"><span class="pn">${esc(diaCorto(m.dia))}</span>${m.soloInversion?'<span class="pill neutral">Solo inversión</span>':''}<span class="money">${fmt$(m.costo)}</span></div><div class="vlines">${Object.entries(m.piezas||{}).map(e=>{ const ct=cajasTxt(e[1],S.prods[e[0]]); return `${e[1]} ${esc(nombreProd(e[0]))}${ct?' <span class="sub">('+esc(ct)+')</span>':''}`; }).join(' · ')}</div>${m.nota?`<div class="sub">${esc(m.nota)}</div>`:''}</div>`).join('')}</div></section>` : '';
+  const comprasHtml = compras.length ? `<section class="block">${plegable('compras','Mercancía que compraste',compras.length,`<div class="list">${compras.sort(porFecha).map(m=>`<div class="vrow"><div class="vrow-top"><span class="pn">${esc(diaCorto(m.dia))}</span>${m.soloInversion?'<span class="pill neutral">Solo inversión</span>':''}<span class="money">${fmt$(m.costo)}</span></div><div class="vlines">${Object.entries(m.piezas||{}).map(e=>{ const ct=cajasTxt(e[1],S.prods[e[0]]); return `${e[1]} ${esc(nombreProd(e[0]))}${ct?' <span class="sub">('+esc(ct)+')</span>':''}`; }).join(' · ')}</div>${m.nota?`<div class="sub">${esc(m.nota)}</div>`:''}</div>`).join('')}</div>`)}</section>` : '';
   return `${head}
   <section class="hero" aria-label="Venta total y ganancia neta">
     <span class="lbl">Venta total · ${esc(nombre)}</span>
@@ -1295,11 +1305,11 @@ function vGan(){
   </section>
   ${repsGanHtml(S.gDocs, frase, S.gPer==='anio'||S.gPer==='anioant')}
   <section class="block"><div class="head-row"><span class="lbl">Gastos</span><button class="btn small" data-a="gasto">Anotar gasto</button></div>
-    ${gastos.length ? `${gastosResumen}<div class="lbl">Cada gasto</div><div class="list">${gastos.sort(porFecha).map(g=>gastoFila(g,true)).join('')}</div>` : `<div class="empty"><span>No hay gastos anotados ${esc(frase)}. Aquí van los envíos del proveedor, la gasolina y otros pagos aparte de la mercancía.</span></div>`}
+    ${gastos.length ? `${gastosResumen}${plegable('gastos','Cada gasto',gastos.length,`<div class="list">${gastos.sort(porFecha).map(g=>gastoFila(g,true)).join('')}</div>`)}` : `<div class="empty"><span>No hay gastos anotados ${esc(frase)}. Aquí van los envíos del proveedor, la gasolina y otros pagos aparte de la mercancía.</span></div>`}
   </section>
   <section class="block"><div class="lbl">Tu dinero</div>
     <div class="list">
-      <div class="irow"><div class="grow"><span class="pn">Efectivo ${esc(frase)}</span><span class="sub">Te entraron ${fmt$(entro)} de ventas y salieron ${fmt$(salio)} en mercancía, gastos${t.viaje?' y viajes':''}. El resto de tu ganancia está en botellas o te lo deben.</span></div><span class="bign ${efectivo<0?'badc':''}">${efectivo<0?'−':''}${fmt$(Math.abs(efectivo))}</span></div>
+      <div class="irow"><div class="grow"><span class="pn">Efectivo ${esc(frase)}</span><span class="sub">Te entraron ${fmt$(entro)} de ventas y salieron ${fmt$(salio)} en mercancía${t.viaje?', gastos y viajes':' y gastos'}. El resto de tu ganancia está en botellas o te lo deben.</span></div><span class="bign ${efectivo<0?'badc':''}">${efectivo<0?'−':''}${fmt$(Math.abs(efectivo))}</span></div>
       <div class="irow"><div class="grow"><span class="pn">Invertiste en mercancía</span><span class="sub">${compras.length?compras.length+' '+plural(compras.length,'compra','compras')+' '+esc(frase):'No anotaste compras '+esc(frase)+'. Se anotan en Inventario, con Llegó mercancía.'}</span></div><span class="bign">${fmt$(inv)}</span></div>
       <div class="irow"><div class="grow"><span class="pn">Tu mercancía vale</span><span class="sub">Lo que tienes ahorita en bodega y con tus repartidores, a lo que te costó${vm.falta?'. No cuenta lo que no tiene costo':''}</span></div><span class="bign">${fmt$(vm.v)}</span></div>
       <div class="irow"><div class="grow"><span class="pn">Te deben tus repartidores</span><span class="sub">Dinero de ventas que todavía no te entregan</span></div><span class="bign">${fmt$(deben)}</span></div>
@@ -1712,6 +1722,7 @@ const A = {
   hvend: d => { S.histVend=d.id; render(); },
   borrarv: d => { S.confirmar='v:'+d.id; render(); },
   editv: d => editarVenta(d.id),
+  plegar: d => { S.abiertas[d.k]=!S.abiertas[d.k]; try{ localStorage.setItem('pm-abiertas', JSON.stringify(S.abiertas)); }catch(e){} render(); },
   verdinero: d => abrirSheet({tipo:'dinero', rep:d.id}),
   vergan: () => { S.gPer='mes'; irTab('gan'); let n=0; const ir=()=>{ const el=document.getElementById('g-reps'); if(el){ el.scrollIntoView({block:'start'}); window.scrollBy(0,-80); } else if(++n<20) setTimeout(ir,150); }; setTimeout(ir,150); },
   irdia: d => { cerrarSheet(); if(!/^\d{4}-\d{2}-\d{2}$/.test(d.d||'')) return; S.histVend='todos'; S.histDia=d.d; subDia('hist'); irTab('hist'); },
