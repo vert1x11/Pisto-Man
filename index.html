@@ -187,8 +187,9 @@ body.busy .pb2b{pointer-events:none}
 .grow{flex:1;min-width:0}
 .grow > .sub{display:block}
 .seg.compact .segb{padding:7px 11px}
-.seg.per{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.seg.per .segb{padding:7px 6px}
+.seg.per{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.seg.per .segb{padding:7px 6px;grid-column:span 3}
+.seg.per .segb:nth-child(-n+3){grid-column:span 2}
 @media (min-width:600px){ .seg.per{display:flex;flex-wrap:wrap} .seg.per .segb{padding:7px 14px} }
 .pn{font-weight:750;display:block;line-height:1.25}
 .bign{font-family:var(--f-display);font-stretch:78%;font-weight:800;font-size:26px;font-variant-numeric:tabular-nums;text-align:right;display:block;line-height:1}
@@ -1210,12 +1211,23 @@ async function borrarGasto(id){
 }
 
 /* --- Ganancias --- */
+/* «21 al 27 de dic» o «28 de dic al 3 de ene» */
+function rangoTxt(a, b){
+  const M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'], A=aFecha(a), B=aFecha(b);
+  return A.getMonth()===B.getMonth() ? A.getDate()+' al '+B.getDate()+' de '+M[B.getMonth()] : A.getDate()+' de '+M[A.getMonth()]+' al '+B.getDate()+' de '+M[B.getMonth()];
+}
 function rangoPer(per){
   const hoy=S.hoy, d=aFecha(hoy);
   if(per==='hoy') return [hoy, hoy, 'hoy', 'hoy'];
   if(per==='anio'){ const y=hoy.slice(0,4); return [y+'-01-01', hoy, y, 'en '+y]; }
   if(per==='anioant'){ const y=String(Number(hoy.slice(0,4))-1); return [y+'-01-01', y+'-12-31', y, 'en '+y]; }
   if(per==='7d') return [addDias(hoy,-6), hoy, 'últimos 7 días', 'en los últimos 7 días'];
+  /* semanas de lunes a domingo: «Esta semana» empieza en cero cada lunes */
+  if(per==='semana' || per==='semant'){
+    const lun=addDias(hoy, -((d.getDay()+6)%7)), a = per==='semana' ? lun : addDias(lun,-7), dom=addDias(a,6), b = per==='semana' ? hoy : dom;
+    const txt='semana del '+rangoTxt(a, dom);
+    return [a, b, txt, per==='semana'?'esta semana':'la semana pasada'];
+  }
   if(per==='mes'){ const m=mesLargo(hoy.slice(0,7)); return [hoyStr(new Date(d.getFullYear(),d.getMonth(),1)), hoy, m, 'en '+m]; }
   const a=hoyStr(new Date(d.getFullYear(),d.getMonth()-1,1)), b=hoyStr(new Date(d.getFullYear(),d.getMonth(),0)), m=mesLargo(a.slice(0,7));
   return [a, b, m, 'en '+m];
@@ -1236,7 +1248,8 @@ function valorMercancia(){
 }
 function vGan(){
   const r=rangoPer(S.gPer), nombre=r[2], frase=r[3];
-  const pers=[['hoy','Hoy'],['7d','7 días'],['mes','Este mes'],['mesant','Mes pasado'],['anio','Este año'],['anioant','Año pasado']];
+  if(S.gPer==='7d') S.gPer='semana';
+  const pers=[['hoy','Hoy'],['semana','Esta semana'],['semant','Semana pasada'],['mes','Este mes'],['mesant','Mes pasado'],['anio','Este año'],['anioant','Año pasado']];
   const head=`<section class="block"><h2 class="h2">Ganancias</h2><div class="seg per" role="group" aria-label="Periodo">${pers.map(p=>`<button class="segb ${S.gPer===p[0]?'on':''}" data-a="gper" data-p="${p[0]}" aria-pressed="${S.gPer===p[0]}">${p[1]}</button>`).join('')}</div></section>`;
   if(!S.gDocs) return head+`<div class="empty"><span>Calculando tus ganancias…</span></div>`;
   const ventas=[], compras=[], gastos=[];
@@ -1258,6 +1271,14 @@ function vGan(){
       ${conEnt.map(e=>`<div class="irow"><div class="grow"><span class="pn">${esc(e[0])}</span><div class="bar"><i style="width:${Math.max(4,Math.round(e[1]/maxCon*100))}%"></i></div></div><div class="right"><span class="bign" style="font-size:21px">${fmt$(e[1])}</span><span class="sub">${Math.round(e[1]/gas*100)}% del total</span></div></div>`).join('')}
     </div>` : '';
   let mesesHtml='';
+  if(S.gPer==='semana' || S.gPer==='semant'){
+    const D={}; S.gDocs.forEach(doc=>{ const x=D[doc.dia]||(D[doc.dia]={n:0,cob:0,gan:0,gas:0});
+      lista(doc.ventas).forEach(v=>{ x.n++; x.cob+=netoDe(v); x.gan+=ganDe(v); }); lista(doc.gastos).forEach(g=>{ x.gas+=Number(g.monto)||0; }); });
+    const dias=[]; for(let k=r[0]; k<=r[1]; k=addDias(k,1)) dias.push(k);
+    const maxN=Math.max(1,...dias.map(k=>D[k]?D[k].gan-D[k].gas:0));
+    mesesHtml = `<section class="block"><div class="lbl">Día por día</div><div class="list">${dias.map(k=>{ const x=D[k]||{n:0,cob:0,gan:0,gas:0}, n=x.gan-x.gas;
+      return `<div class="irow"><div class="grow"><span class="pn">${esc(cap1(diaCorto(k)))}</span><span class="sub">${x.n?x.n+' '+plural(x.n,'venta','ventas')+' · vendiste '+fmt$(x.cob):'Sin ventas'}${x.gas?' · gastos '+fmt$(x.gas):''}</span>${n>0?`<div class="bar"><i style="width:${Math.max(3,Math.round(n/maxN*100))}%"></i></div>`:''}</div><div class="right"><span class="bign ${n<0?'badc':''}" style="font-size:21px">${n<0?'−':''}${fmt$(Math.abs(n))}</span><span class="sub">ganancia</span></div></div>`; }).join('')}</div></section>`;
+  }
   if(S.gPer==='anio' || S.gPer==='anioant'){
     const M={}, mk=k=>M[k]||(M[k]={cob:0,gan:0,gas:0,inv:0,n:0});
     S.gDocs.forEach(doc=>{ const m=mk(String(doc.dia).slice(0,7));
